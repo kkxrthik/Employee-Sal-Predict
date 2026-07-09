@@ -97,6 +97,24 @@ class AttritionReportOutput(BaseModel):
     total_replacement_cost: int
     employees: List[ReportEmployee]
 
+class SimulationInput(BaseModel):
+    salary_hike_pct: float
+    salary_hike_department: Optional[str] = None
+    promotions: int = 0
+    new_hires: int = 0
+
+class SimulationOutput(BaseModel):
+    original_headcount: int
+    new_headcount: int
+    original_annual_payroll: int
+    new_annual_payroll: int
+    budget_delta: int
+    original_attrition_risk_pct: float
+    new_attrition_risk_pct: float
+    attrition_change: float
+    still_at_risk: int
+    simulation_summary: str
+
 # Reason generator helper
 def generate_reasons(row_dict, sorted_shaps, actual_income=None, recommended_income=None):
     reasons = []
@@ -278,6 +296,139 @@ def generate_report():
             "employees": []
         }
 
+# Simulation helper function (reuses loaded model objects in-memory)
+def run_simulation(
+    salary_hike_pct: float,
+    salary_hike_department: str = None,
+    promotions: int = 0,
+    new_hires: int = 0
+):
+    # Load dataset
+    data_path = os.path.join(BASE_DIR, 'data', 'ibm_hr.csv')
+    if not os.path.exists(data_path):
+        raise FileNotFoundError(f"Dataset not found at {data_path}")
+    df_raw = pd.read_csv(data_path)
+    
+    # Preprocess
+    df_encoded = df_raw.copy()
+    columns_to_drop = ['EmployeeCount', 'EmployeeNumber', 'Over18', 'StandardHours']
+    columns_to_drop = [col for col in columns_to_drop if col in df_encoded.columns]
+    df_encoded = df_encoded.drop(columns=columns_to_drop)
+    
+    for col, encoder in label_encoders.items():
+        if col in df_encoded.columns:
+            df_encoded[col] = encoder.transform(df_encoded[col].astype(str))
+            
+    df_encoded['MonthlyIncome'] = df_encoded['MonthlyIncome'].astype(float)
+    
+    # Original metrics
+    original_headcount = len(df_encoded)
+    original_annual_payroll = int(df_encoded['MonthlyIncome'].sum() * 12)
+    
+    m3_df_orig = df_encoded[m3_feature_columns].copy()
+    probs_orig = m3_model.predict_proba(m3_df_orig)[:, 1]
+    original_high_risk_count = int(np.sum((probs_orig * 100) > 70))
+    original_attrition_risk_pct = float(round((original_high_risk_count / original_headcount) * 100, 1))
+    
+    # Clone for simulation
+    df_sim = df_encoded.copy()
+    if 'Attrition' in df_sim.columns:
+        df_sim = df_sim.drop(columns=['Attrition'])
+        
+    # Apply Salary Hike
+    if salary_hike_pct > 0:
+        if salary_hike_department and salary_hike_department.lower() != 'all':
+            dept_str = "Research & Development" if salary_hike_department == "Engineering" else salary_hike_department
+            try:
+                dept_code = label_encoders['Department'].transform([dept_str])[0]
+                mask = df_sim['Department'] == dept_code
+                df_sim.loc[mask, 'MonthlyIncome'] = df_sim.loc[mask, 'MonthlyIncome'] * (1 + salary_hike_pct / 100)
+            except Exception:
+                pass
+        else:
+            df_sim['MonthlyIncome'] = df_sim['MonthlyIncome'] * (1 + salary_hike_pct / 100)
+            
+    # Apply Promotions
+    if promotions > 0:
+        eligible_mask = df_sim['YearsSinceLastPromotion'] > 2
+        eligible_indices = df_sim[eligible_mask].sort_values(
+            by=['PerformanceRating', 'YearsSinceLastPromotion'], 
+            ascending=[False, False]
+        ).index[:promotions]
+        
+        if len(eligible_indices) > 0:
+            df_sim.loc[eligible_indices, 'JobLevel'] = np.minimum(df_sim.loc[eligible_indices, 'JobLevel'] + 1, 5)
+            df_sim.loc[eligible_indices, 'MonthlyIncome'] = df_sim.loc[eligible_indices, 'MonthlyIncome'] * 1.2
+            df_sim.loc[eligible_indices, 'YearsSinceLastPromotion'] = 0
+            
+    # Apply New Hires
+    if new_hires > 0:
+        medians = df_sim.median()
+        new_rows = pd.DataFrame([medians] * new_hires)
+        
+        m1_df_new = new_rows[m1_feature_columns].copy()
+        for col in m1_feature_columns:
+            if col not in m1_df_new.columns:
+                m1_df_new[col] = 0
+        m1_df_new = m1_df_new[m1_feature_columns]
+        
+        predicted_salaries = m1_model.predict(m1_df_new)
+        new_rows['MonthlyIncome'] = predicted_salaries
+        
+        df_sim = pd.concat([df_sim, new_rows], ignore_index=True)
+        
+    # Calculate simulated metrics
+    new_headcount = len(df_sim)
+    new_annual_payroll = int(df_sim['MonthlyIncome'].sum() * 12)
+    budget_delta = new_annual_payroll - original_annual_payroll
+    
+    m3_df_sim = df_sim[m3_feature_columns].copy()
+    for col in m3_feature_columns:
+        if col not in m3_df_sim.columns:
+            m3_df_sim[col] = 0
+    m3_df_sim = m3_df_sim[m3_feature_columns]
+    
+    probs_sim = m3_model.predict_proba(m3_df_sim)[:, 1]
+    new_high_risk_count = int(np.sum((probs_sim * 100) > 70))
+    new_attrition_risk_pct = float(round((new_high_risk_count / new_headcount) * 100, 1))
+    attrition_change = float(round(new_attrition_risk_pct - original_attrition_risk_pct, 1))
+    
+    still_at_risk = new_high_risk_count
+    
+    dept_display = salary_hike_department if salary_hike_department else "all departments"
+    
+    if attrition_change < 0:
+        attr_desc = f"reduces attrition by {abs(attrition_change):.1f}%"
+    elif attrition_change > 0:
+        attr_desc = f"increases attrition by {attrition_change:.1f}%"
+    else:
+        attr_desc = "has no impact on attrition"
+        
+    abs_delta = abs(budget_delta)
+    if abs_delta >= 10000000:
+        value_str = f"₹{abs_delta/10000000:.1f}Cr"
+    elif abs_delta >= 100000:
+        value_str = f"₹{abs_delta/100000:.1f}L"
+    else:
+        value_str = f"₹{abs_delta}"
+        
+    cost_desc = f"a cost of {value_str}" if budget_delta >= 0 else f"a savings of {value_str}"
+    
+    summary = f"{salary_hike_pct}% hike to {dept_display} {attr_desc} at {cost_desc} annually"
+    
+    return {
+        "original_headcount": original_headcount,
+        "new_headcount": new_headcount,
+        "original_annual_payroll": original_annual_payroll,
+        "new_annual_payroll": new_annual_payroll,
+        "budget_delta": budget_delta,
+        "original_attrition_risk_pct": original_attrition_risk_pct,
+        "new_attrition_risk_pct": new_attrition_risk_pct,
+        "attrition_change": attrition_change,
+        "still_at_risk": still_at_risk,
+        "simulation_summary": summary
+    }
+
 # Endpoints
 @app.post("/predict-salary", response_model=SalaryPredictionOutput)
 def predict_salary(payload: SalaryPredictionInput):
@@ -390,6 +541,19 @@ def get_attrition_report():
     if attrition_report_data is None:
         raise HTTPException(status_code=500, detail="Report cache not available")
     return attrition_report_data
+
+@app.post("/simulate-workforce", response_model=SimulationOutput)
+def post_simulate_workforce(payload: SimulationInput):
+    try:
+        results = run_simulation(
+            salary_hike_pct=payload.salary_hike_pct,
+            salary_hike_department=payload.salary_hike_department,
+            promotions=payload.promotions,
+            new_hires=payload.new_hires
+        )
+        return SimulationOutput(**results)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Simulation failed: {str(e)}")
 
 # Generate the report cache on load
 generate_report()
