@@ -1,0 +1,16 @@
+pandas
+numpy
+scikit-learn
+xgboost
+shap
+imbalanced-learn
+evidently
+mlflow
+fastapi
+uvicorn
+streamlit
+plotly
+joblib
+scipy
+pydantic
+requests
