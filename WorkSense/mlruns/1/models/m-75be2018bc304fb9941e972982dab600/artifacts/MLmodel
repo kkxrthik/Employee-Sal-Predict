@@ -1,0 +1,25 @@
+artifact_path: file:C:/Users/Karthik R/Downloads/WorkSense/WorkSense/mlruns/1/models/m-75be2018bc304fb9941e972982dab600/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.skops
+    predict_fn: predict
+    python_version: 3.14.6
+  sklearn:
+    code: null
+    pickled_model: model.skops
+    serialization_format: skops
+    sklearn_version: 1.9.0
+    skops_trusted_types:
+    - xgboost.core.Booster
+    - xgboost.sklearn.XGBRegressor
+mlflow_version: 3.14.0
+model_id: m-75be2018bc304fb9941e972982dab600
+model_size_bytes: 759622
+model_uuid: m-75be2018bc304fb9941e972982dab600
+prompts: null
+run_id: af477ac36d6b46cb9d2519f265313371
+utc_time_created: '2026-07-10 12:54:16.266320'

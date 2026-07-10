@@ -1,0 +1,22 @@
+artifact_path: file:C:/Users/Karthik R/Downloads/WorkSense/WorkSense/mlruns/1/models/m-94f91e4666fc459fbf29cd220fcd76ee/artifacts
+flavors:
+  python_function:
+    data: model.ubj
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.xgboost
+    python_version: 3.14.6
+  xgboost:
+    code: null
+    data: model.ubj
+    model_class: xgboost.sklearn.XGBRegressor
+    model_format: ubj
+    xgb_version: 3.3.0
+mlflow_version: 3.14.0
+model_id: m-94f91e4666fc459fbf29cd220fcd76ee
+model_size_bytes: 750886
+model_uuid: m-94f91e4666fc459fbf29cd220fcd76ee
+prompts: null
+run_id: cdbff4196a0d41d195e7ac2728f2ac1c
+utc_time_created: '2026-07-09 16:01:52.494730'

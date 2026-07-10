@@ -1,130 +1,273 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
 import requests
 import datetime
 import os
-import time
 import plotly.graph_objects as go
 
-# Design Theme Constants
-COLOR_PRIMARY = "#D32F2F"   # Red
-COLOR_SECONDARY = "#0F0F0F" # Black
-COLOR_BACKGROUND = "#FFFFFF" # White
-COLOR_CARD = "#F7F7F7"       # Light Gray
-
-# API Endpoint URL
-API_URL = "http://localhost:8000"
-
-# Set Streamlit Page Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+# PAGE CONFIG — must be the very first Streamlit call in the script
+# ─────────────────────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="WorkSense",
+    page_title="WorkSense | HR Intelligence Platform",
     page_icon="🔴",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="expanded",   # expanded avoids layout-shift on hover-reveal
 )
 
-# Injected Custom CSS for consistent Design Theme
-st.markdown(f"""
+# ─────────────────────────────────────────────────────────────────────────────
+# DESIGN TOKENS
+# ─────────────────────────────────────────────────────────────────────────────
+PRIMARY    = "#E53935"
+SECONDARY  = "#111111"
+BG         = "#F7F8FA"
+CARD       = "#FFFFFF"
+BORDER     = "#E8E8EC"
+TEXT       = "#1A1A2E"
+MUTED      = "#6B7280"
+SUCCESS    = "#10B981"
+WARNING    = "#F59E0B"
+INFO       = "#6366F1"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GLOBAL CSS — injected FIRST, before any widget renders, to prevent flash
+# ─────────────────────────────────────────────────────────────────────────────
+st.markdown("""
 <style>
-/* Overall Page Background & Typography */
-.stApp {{
-    background-color: {COLOR_BACKGROUND} !important;
-    color: {COLOR_SECONDARY} !important;
-    font-family: 'Inter', sans-serif !important;
-}}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
-/* Sidebar Custom Styling */
-section[data-testid="stSidebar"] {{
-    background-color: {COLOR_CARD} !important;
-    border-right: 3px solid {COLOR_PRIMARY} !important;
-}}
+/* ── Base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Red sidebar accent line or element */
-section[data-testid="stSidebar"] hr {{
-    border-top: 1px solid {COLOR_PRIMARY} !important;
-}}
+html, body, [class*="css"] {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+.stApp {
+    background-color: #F7F8FA !important;
+    color: #1A1A2E !important;
+}
+.block-container {
+    padding-top: 1.5rem !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+    max-width: 100% !important;
+}
 
-/* Critical number metric value coloring */
-[data-testid="stMetricValue"] {{
-    color: {COLOR_PRIMARY} !important;
-    font-weight: bold !important;
-}}
-
-/* Custom styled metric card container */
-[data-testid="stMetric"] {{
-    background-color: {COLOR_CARD} !important;
-    border: 1px solid #E0E0E0 !important;
-    border-radius: 8px !important;
-    padding: 15px !important;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05) !important;
-}}
-
-/* Primary Red Button style */
-div.stButton > button[kind="primary"] {{
-    background-color: {COLOR_PRIMARY} !important;
+/* ── Sidebar ──────────────────────────────────────────────────────── */
+section[data-testid="stSidebar"] {
+    background-color: #111111 !important;
+    border-right: 1px solid #1E1E1E !important;
+    min-width: 248px !important;
+    max-width: 248px !important;
+}
+/* Force every text node inside sidebar to white */
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] span,
+section[data-testid="stSidebar"] div,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] small,
+section[data-testid="stSidebar"] .stMarkdown {
     color: #FFFFFF !important;
-    border: 1px solid {COLOR_PRIMARY} !important;
-    font-weight: 600 !important;
-    width: 100%;
-}}
+}
+section[data-testid="stSidebar"] hr {
+    border-color: #272727 !important;
+    margin: 8px 0 !important;
+}
 
-/* Secondary Black Button style */
-div.stButton > button[kind="secondary"] {{
-    background-color: {COLOR_SECONDARY} !important;
-    color: #FFFFFF !important;
-    border: 1px solid {COLOR_SECONDARY} !important;
+/* Sidebar nav buttons — inactive */
+section[data-testid="stSidebar"] .stButton > button {
+    background-color: transparent !important;
+    color: #9CA3AF !important;
+    border: none !important;
+    border-radius: 10px !important;
+    padding: 10px 14px !important;
+    width: 100% !important;
+    text-align: left !important;
+    font-size: 13.5px !important;
     font-weight: 500 !important;
-    width: 100%;
-}}
+    letter-spacing: 0.01em !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
+    margin-bottom: 2px !important;
+    cursor: pointer !important;
+}
+section[data-testid="stSidebar"] .stButton > button:hover {
+    background-color: #1C1C1C !important;
+    color: #FFFFFF !important;
+}
+/* Active sidebar button (type=primary) */
+section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+    background-color: #E53935 !important;
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+    box-shadow: 0 3px 10px rgba(229,57,53,0.35) !important;
+}
+section[data-testid="stSidebar"] .stButton > button[kind="primary"]:hover {
+    background-color: #C62828 !important;
+    color: #FFFFFF !important;
+}
 
-/* Hover effect on buttons */
-div.stButton > button:hover {{
-    border-color: {COLOR_PRIMARY} !important;
-    color: {COLOR_PRIMARY} !important;
-    background-color: #FFFFFF !important;
-}}
+/* ── Metric / KPI cards ───────────────────────────────────────────── */
+.ws-card {
+    background: #FFFFFF;
+    border: 1px solid #E8E8EC;
+    border-radius: 16px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    height: 100%;
+}
+.ws-card:hover {
+    box-shadow: 0 6px 20px rgba(0,0,0,0.10);
+    transform: translateY(-2px);
+}
+.ws-card-icon  { font-size: 22px; margin-bottom: 10px; display: block; }
+.ws-card-label {
+    font-size: 11px; font-weight: 700; color: #6B7280;
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px;
+}
+.ws-card-value {
+    font-size: 26px; font-weight: 800; color: #1A1A2E;
+    line-height: 1.1; margin-bottom: 8px;
+}
+.ws-card-trend {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 600;
+    padding: 3px 9px; border-radius: 20px;
+}
+.trend-up  { background: #FEF2F2; color: #DC2626; }
+.trend-down{ background: #ECFDF5; color: #059669; }
+.trend-neu { background: #EEF2FF; color: #4F46E5; }
 
-/* Form header and result card style */
-.result-card {{
-    background-color: {COLOR_CARD};
-    border-radius: 8px;
-    padding: 20px;
-    border: 1px solid #E0E0E0;
+/* ── Content cards (forms, panels) ───────────────────────────────── */
+.ws-content-card {
+    background: #FFFFFF;
+    border: 1px solid #E8E8EC;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    margin-bottom: 16px;
+}
+
+/* ── Section headers ──────────────────────────────────────────────── */
+.ws-section-header {
+    font-size: 21px; font-weight: 800; color: #1A1A2E;
+    margin-bottom: 4px; line-height: 1.2;
+}
+.ws-section-sub {
+    font-size: 13px; color: #6B7280;
     margin-bottom: 20px;
-}}
+}
+
+/* ── Risk badges ──────────────────────────────────────────────────── */
+.badge {
+    display: inline-block; padding: 3px 10px;
+    border-radius: 20px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.04em;
+}
+.badge-high   { background: #FEE2E2; color: #DC2626; }
+.badge-medium { background: #FEF3C7; color: #D97706; }
+.badge-low    { background: #D1FAE5; color: #059669; }
+
+/* ── Status pills ─────────────────────────────────────────────────── */
+.status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 20px;
+    font-size: 12px; font-weight: 700;
+}
+.status-healthy  { background: #D1FAE5; color: #065F46; }
+.status-warning  { background: #FEF3C7; color: #92400E; }
+.status-critical { background: #FEE2E2; color: #7F1D1D; }
+
+/* ── Pipeline nodes ───────────────────────────────────────────────── */
+.pipeline-node {
+    background: #FFFFFF; border: 2px solid #E8E8EC;
+    border-radius: 12px; padding: 18px 8px;
+    text-align: center; font-size: 12.5px; font-weight: 600;
+    color: #9CA3AF; transition: all 0.2s ease;
+}
+.pipeline-node-active {
+    background: linear-gradient(135deg, #E53935 0%, #B71C1C 100%);
+    border-color: #E53935; color: #FFFFFF;
+    box-shadow: 0 6px 18px rgba(229,57,53,0.35);
+}
+.pipeline-node-done {
+    border-color: #10B981; color: #10B981;
+    background: #ECFDF5;
+}
+
+/* ── Tables ───────────────────────────────────────────────────────── */
+.stDataFrame, [data-testid="stDataFrame"] {
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    border: 1px solid #E8E8EC !important;
+}
+
+/* ── Buttons (global) ─────────────────────────────────────────────── */
+div.stButton > button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.15s ease !important;
+    font-size: 13px !important;
+}
+
+/* ── Streamlit chrome removal ─────────────────────────────────────── */
+#MainMenu { visibility: hidden; }
+header[data-testid="stHeader"] { display: none; }
+footer { display: none; }
+.stDeployButton { display: none; }
+
+/* ── Form inputs ──────────────────────────────────────────────────── */
+.stSelectbox label, .stSlider label, .stNumberInput label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+}
+
+/* ── Alerts ───────────────────────────────────────────────────────── */
+.stAlert { border-radius: 12px !important; }
+
+/* ── Expanders ────────────────────────────────────────────────────── */
+.streamlit-expanderHeader {
+    font-weight: 600 !important;
+    font-size: 13px !important;
+    color: #374151 !important;
+}
+
+/* ── Scrollbars ───────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #F7F8FA; }
+::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
 </style>
 """, unsafe_allow_html=True)
 
-# Helper function to call FastAPI server
-def call_api(method: str, endpoint: str, json_payload: dict = None):
-    url = f"{API_URL}{endpoint}"
-    try:
-        if method.upper() == "POST":
-            response = requests.post(url, json=json_payload, timeout=5)
-        else:
-            response = requests.get(url, timeout=5)
-        
-        if response.status_code == 200:
-            return response.json(), True
-        else:
-            return f"Error: Status code {response.status_code}", False
-    except requests.exceptions.ConnectionError:
-        return "API not connected", False
-    except Exception as e:
-        return f"Error: {str(e)}", False
+# ─────────────────────────────────────────────────────────────────────────────
+# CONSTANTS
+# ─────────────────────────────────────────────────────────────────────────────
+API_URL = "http://localhost:8000"
 
-# Session State Initialization
-if "active_tab" not in st.session_state:
-    st.session_state.active_tab = "M8"
-if "flagged_employees" not in st.session_state:
-    st.session_state.flagged_employees = set()
-if "simulation_results" not in st.session_state:
-    st.session_state.simulation_results = None
-if "salary_pred_results" not in st.session_state:
-    st.session_state.salary_pred_results = None
+NAV_ITEMS = [
+    ("M8", "📊", "Overview"),
+    ("M1", "💰", "Compensation"),
+    ("M3", "⚠️", "Attrition"),
+    ("M2", "🔮", "Digital Twin"),
+    ("M7", "⚙️", "MLOps"),
+]
 
-# Fallback Data in case API is disconnected
+JOB_ROLES   = [
+    "Sales Executive", "Research Scientist", "Laboratory Technician",
+    "Manufacturing Director", "Healthcare Representative", "Manager",
+    "Sales Representative", "Research Director", "Human Resources",
+]
+DEPARTMENTS = ["Research & Development", "Sales", "Human Resources"]
+EDU_LEVELS  = {
+    "1: Below College": 1, "2: College": 2, "3: Bachelor": 3,
+    "4: Master": 4, "5: Doctor": 5,
+}
+
 FALLBACK_STATUS = {
     "current_model_version": "1.0",
     "current_rmse": 1336.83,
@@ -133,14 +276,14 @@ FALLBACK_STATUS = {
     "psi_score": 0.6219,
     "pipeline_stage": "Monitoring",
     "total_runs": 5,
-    "model_registry_name": "WorkSense-SalaryModel"
+    "model_registry_name": "WorkSense-SalaryModel",
 }
 
 FALLBACK_DRIFT = {
     "batches": [
-        {"batch": 1, "psi_score": 0.048, "drift_detected": False, "action": "No action"},
-        {"batch": 2, "psi_score": 0.6099, "drift_detected": True, "action": "Retrained \u2014 old model retained"},
-        {"batch": 3, "psi_score": 0.6219, "drift_detected": True, "action": "Retrained \u2014 old model retained"}
+        {"batch": 1, "psi_score": 0.048,  "drift_detected": False, "action": "No action"},
+        {"batch": 2, "psi_score": 0.6099, "drift_detected": True,  "action": "Retrained — old model retained"},
+        {"batch": 3, "psi_score": 0.6219, "drift_detected": True,  "action": "Retrained — old model retained"},
     ]
 }
 
@@ -149,331 +292,462 @@ FALLBACK_ATTRITION = {
     "total_replacement_cost": 480000,
     "employees": [
         {
-            "employee_id": "EMP001",
-            "risk_score": 85,
-            "risk_level": "High",
-            "monthly_income": 5993,
-            "replacement_cost": 107874,
-            "top_reasons": ["Working overtime consistently", "No promotion in 2 years", "Low job satisfaction"]
+            "employee_id": "EMP001", "risk_score": 85, "risk_level": "High",
+            "monthly_income": 5993, "replacement_cost": 107874,
+            "top_reasons": ["Working overtime consistently", "No promotion in 2 years", "Low job satisfaction"],
         },
         {
-            "employee_id": "EMP004",
-            "risk_score": 75,
-            "risk_level": "High",
-            "monthly_income": 2090,
-            "replacement_cost": 37620,
-            "top_reasons": ["Working overtime consistently", "Commute distance is long", "Low environment satisfaction"]
+            "employee_id": "EMP004", "risk_score": 75, "risk_level": "High",
+            "monthly_income": 2090, "replacement_cost": 37620,
+            "top_reasons": ["Working overtime consistently", "Commute distance is long", "Low environment satisfaction"],
         },
         {
-            "employee_id": "EMP019",
-            "risk_score": 72,
-            "risk_level": "High",
-            "monthly_income": 2028,
-            "replacement_cost": 36504,
-            "top_reasons": ["Working overtime consistently", "Low recent salary hike", "Younger age demographic"]
+            "employee_id": "EMP019", "risk_score": 72, "risk_level": "High",
+            "monthly_income": 2028, "replacement_cost": 36504,
+            "top_reasons": ["Working overtime consistently", "Low recent salary hike", "Younger age demographic"],
         },
         {
-            "employee_id": "EMP032",
-            "risk_score": 58,
-            "risk_level": "Medium",
-            "monthly_income": 2200,
-            "replacement_cost": 39600,
-            "top_reasons": ["Low recent salary hike", "Younger age demographic", "No stock options"]
+            "employee_id": "EMP032", "risk_score": 58, "risk_level": "Medium",
+            "monthly_income": 2200, "replacement_cost": 39600,
+            "top_reasons": ["Low recent salary hike", "Younger age demographic", "No stock options"],
         },
         {
-            "employee_id": "EMP045",
-            "risk_score": 45,
-            "risk_level": "Medium",
-            "monthly_income": 4500,
-            "replacement_cost": 81000,
-            "top_reasons": ["Commute distance is long", "No promotion in 1 year", "Frequent business travel"]
+            "employee_id": "EMP045", "risk_score": 45, "risk_level": "Medium",
+            "monthly_income": 4500, "replacement_cost": 81000,
+            "top_reasons": ["Commute distance is long", "No promotion in 1 year", "Frequent business travel"],
         },
         {
-            "employee_id": "EMP060",
-            "risk_score": 25,
-            "risk_level": "Low",
-            "monthly_income": 7200,
-            "replacement_cost": 129600,
-            "top_reasons": ["High workload expectations", "Limited career development path", "Market competitive pressures"]
-        }
-    ]
+            "employee_id": "EMP060", "risk_score": 25, "risk_level": "Low",
+            "monthly_income": 7200, "replacement_cost": 129600,
+            "top_reasons": ["High workload expectations", "Limited career development path", "Market competitive pressures"],
+        },
+    ],
 }
 
-# Resolve path and load raw dataset
-@st.cache_data
-def load_raw_data():
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    data_path = os.path.join(base_dir, 'data', 'ibm_hr.csv')
-    if os.path.exists(data_path):
-        try:
-            df = pd.read_csv(data_path)
-            df['employee_id'] = df['EmployeeNumber'].apply(lambda x: f"EMP{x:03d}")
-            # Generate consistent premium employee names
-            first_names = ["James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica", "Thomas", "Sarah", "Charles", "Karen"]
-            last_names = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor", "Moore", "Jackson", "Martin"]
-            
-            def get_name(emp_num):
-                f_idx = (emp_num * 7) % len(first_names)
-                l_idx = (emp_num * 13) % len(last_names)
-                return f"{first_names[f_idx]} {last_names[l_idx]}"
-            
-            df['Name'] = df['EmployeeNumber'].apply(get_name)
-            return df
-        except Exception:
-            return pd.DataFrame()
-    return pd.DataFrame()
+# ─────────────────────────────────────────────────────────────────────────────
+# SESSION STATE — initialised once, never overwritten on rerun
+# ─────────────────────────────────────────────────────────────────────────────
+_DEFAULTS = {
+    "active_tab": "M8",
+    "flagged_employees": set(),
+    "simulation_results": None,
+    "salary_pred_results": None,
+}
+for _k, _v in _DEFAULTS.items():
+    if _k not in st.session_state:
+        st.session_state[_k] = _v
 
-raw_df = load_raw_data()
+# ─────────────────────────────────────────────────────────────────────────────
+# CACHED DATA LOADERS
+# Each function is cached — HTTP fires at most once per TTL window,
+# NOT on every button click or navigation rerun.
+# ─────────────────────────────────────────────────────────────────────────────
+@st.cache_data(show_spinner=False)
+def load_raw_data() -> pd.DataFrame:
+    """Load and enrich IBM HR CSV once; result is cached for the session."""
+    base   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path   = os.path.join(base, "data", "ibm_hr.csv")
+    if not os.path.exists(path):
+        return pd.DataFrame()
+    try:
+        df = pd.read_csv(path)
+        df["employee_id"] = df["EmployeeNumber"].apply(lambda x: f"EMP{x:03d}")
+        first_names = [
+            "James", "Mary", "John", "Patricia", "Robert", "Jennifer",
+            "Michael", "Linda", "William", "Elizabeth", "David", "Barbara",
+            "Richard", "Susan", "Joseph", "Jessica", "Thomas", "Sarah",
+            "Charles", "Karen",
+        ]
+        last_names = [
+            "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia",
+            "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez",
+            "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor", "Moore",
+            "Jackson", "Martin",
+        ]
+        df["Name"] = df["EmployeeNumber"].apply(
+            lambda x: f"{first_names[(x * 7) % len(first_names)]} {last_names[(x * 13) % len(last_names)]}"
+        )
+        return df
+    except Exception:
+        return pd.DataFrame()
 
-# Fetch live data from backend or fallback to mocked data
-status_data, live_status_ok = call_api("GET", "/pipeline-status")
-if not live_status_ok:
-    status_data = FALLBACK_STATUS
 
-drift_data, live_drift_ok = call_api("GET", "/drift-report")
-if not live_drift_ok:
-    drift_data = FALLBACK_DRIFT
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_pipeline_status():
+    """Cached GET /pipeline-status — refreshes every 60 s."""
+    try:
+        r = requests.get(f"{API_URL}/pipeline-status", timeout=2)
+        if r.status_code == 200:
+            return r.json(), True
+    except Exception:
+        pass
+    return FALLBACK_STATUS, False
 
-attrition_data, live_attrition_ok = call_api("GET", "/attrition-report")
-if not live_attrition_ok:
-    attrition_data = FALLBACK_ATTRITION
 
-api_connected = live_status_ok and live_drift_ok and live_attrition_ok
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_drift_report():
+    """Cached GET /drift-report — refreshes every 60 s."""
+    try:
+        r = requests.get(f"{API_URL}/drift-report", timeout=2)
+        if r.status_code == 200:
+            return r.json(), True
+    except Exception:
+        pass
+    return FALLBACK_DRIFT, False
 
-# Display Connection Warning if API is disconnected
-if not api_connected:
-    st.error("🔴 API NOT CONNECTED: The Executive Dashboard is running in offline mode using fallback data. Please ensure the FastAPI server is running on http://localhost:8000.")
 
-# STEP 2 — Top navigation bar
-current_time_str = datetime.datetime.now().strftime("%A, %B %d, %Y | %I:%M %p")
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_attrition_report():
+    """Cached GET /attrition-report — refreshes every 60 s."""
+    try:
+        r = requests.get(f"{API_URL}/attrition-report", timeout=2)
+        if r.status_code == 200:
+            return r.json(), True
+    except Exception:
+        pass
+    return FALLBACK_ATTRITION, False
 
-# Topbar Markup
-st.markdown(f"""
-<div style="background-color: {COLOR_SECONDARY}; padding: 15px 25px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 3px solid {COLOR_PRIMARY};">
-    <div style="font-size: 24px; font-weight: bold; color: #FFFFFF; display: flex; align-items: center;">
-        <span style="color: {COLOR_PRIMARY}; margin-right: 10px; font-size: 28px;">🔴</span>
-        <span>WorkSense</span>
+
+def post_api(endpoint: str, payload: dict):
+    """Non-cached POST — only fired on explicit user action."""
+    try:
+        r = requests.post(f"{API_URL}{endpoint}", json=payload, timeout=3)
+        if r.status_code == 200:
+            return r.json(), True
+    except Exception:
+        pass
+    return None, False
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LOAD DATA — all three GET calls are cached; reruns cost zero HTTP requests
+# ─────────────────────────────────────────────────────────────────────────────
+raw_df                         = load_raw_data()
+status_data,  live_status_ok   = fetch_pipeline_status()
+drift_data,   live_drift_ok    = fetch_drift_report()
+attrition_data, live_att_ok    = fetch_attrition_report()
+api_connected                  = live_status_ok and live_drift_ok and live_att_ok
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLOTLY THEME — consistent across all charts
+# ─────────────────────────────────────────────────────────────────────────────
+PLOTLY_LAYOUT = dict(
+    template="plotly_white",
+    font=dict(family="Inter, system-ui, sans-serif", size=12, color="#1A1A2E"),
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    margin=dict(l=40, r=30, t=30, b=40),
+    xaxis=dict(gridcolor="#F0F0F5", linecolor="#E8E8EC", showgrid=True),
+    yaxis=dict(gridcolor="#F0F0F5", linecolor="#E8E8EC", showgrid=True),
+    hoverlabel=dict(bgcolor="#FFFFFF", bordercolor="#E8E8EC", font_size=12),
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HELPER: KPI METRIC CARD (pure HTML — richer than st.metric)
+# ─────────────────────────────────────────────────────────────────────────────
+def metric_card(icon: str, label: str, value: str, trend: str = "", trend_cls: str = "trend-neu") -> str:
+    trend_html = f'<span class="ws-card-trend {trend_cls}">{trend}</span>' if trend else ""
+    return f"""
+<div class="ws-card">
+  <span class="ws-card-icon">{icon}</span>
+  <div class="ws-card-label">{label}</div>
+  <div class="ws-card-value">{value}</div>
+  {trend_html}
+</div>"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SIDEBAR
+# ─────────────────────────────────────────────────────────────────────────────
+with st.sidebar:
+    # ── Logo block
+    st.markdown("""
+<div style="padding:20px 16px 14px; border-bottom:1px solid #1E1E1E;">
+  <div style="display:flex; align-items:center; gap:10px;">
+    <div style="width:36px; height:36px; background:#E53935; border-radius:8px;
+                display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">
+      📊
     </div>
-    <div style="font-size: 14px; color: #CCCCCC; font-weight: 500;">
-        {current_time_str}
+    <div>
+      <div style="font-size:16px; font-weight:800; color:#FFFFFF; line-height:1.15; letter-spacing:-0.01em;">WorkSense</div>
+      <div style="font-size:10px; color:#6B7280; font-weight:600; letter-spacing:0.1em; text-transform:uppercase;">HR Intelligence</div>
     </div>
+  </div>
 </div>
 """, unsafe_allow_html=True)
 
-# Navigation Buttons
-navigation_modules = [
-    ("Overview (M8)", "M8"),
-    ("Compensation (M1)", "M1"),
-    ("Attrition (M3)", "M3"),
-    ("Digital Twin (M2)", "M2"),
-    ("MLOps (M7)", "M7"),
-    ("Org Chart (M4)", "M4"),
-    ("Recruiting (M5)", "M5"),
-    ("Skill Matrix (M6)", "M6")
-]
+    st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
 
-nav_cols = st.columns(8)
-for idx, (label, key) in enumerate(navigation_modules):
-    with nav_cols[idx]:
-        is_active = (st.session_state.active_tab == key)
-        if st.button(label, key=f"nav_btn_{key}", type="primary" if is_active else "secondary", use_container_width=True):
-            st.session_state.active_tab = key
-            st.rerun()
+    # ── Navigation label
+    st.markdown(
+        "<div style='font-size:10px; color:#4B5563; font-weight:700; letter-spacing:0.12em; "
+        "text-transform:uppercase; padding:0 4px 8px;'>NAVIGATION</div>",
+        unsafe_allow_html=True,
+    )
 
-st.divider()
+    # ── Nav buttons — active one gets type="primary" which maps to the red CSS rule
+    for key, icon, label in NAV_ITEMS:
+        is_active  = st.session_state.active_tab == key
+        btn_label  = f"{icon}  {label}"
+        if st.button(
+            btn_label,
+            key=f"nav_{key}",
+            type="primary" if is_active else "secondary",
+            use_container_width=True,
+        ):
+            # Only rerun if the tab actually changed — avoids unnecessary reruns
+            if st.session_state.active_tab != key:
+                st.session_state.active_tab = key
+                st.rerun()
 
-# STEP 8 — Sidebar implementation
-with st.sidebar:
-    st.markdown(f"<h2 style='color:{COLOR_PRIMARY}; margin-bottom:0;'>🔴 WorkSense</h2>", unsafe_allow_html=True)
-    st.markdown("<p style='font-size:12px; color:#666666; margin-top:0;'>Workforce Intelligence</p>", unsafe_allow_html=True)
-    st.markdown("---")
-    
-    st.markdown(f"**Model Version:** `v{status_data.get('current_model_version', 'N/A')}`")
-    st.markdown(f"**Last Retrained:** `{status_data.get('last_retrain_date', 'N/A')}`")
-    
-    # Status Dot Logic
-    stage = status_data.get('pipeline_stage', '')
-    if stage in ["Model Retraining", "Retrain", "Retraining"]:
-        status_text = "🔴 Retraining"
+    st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
+    st.markdown("<hr style='border-color:#1E1E1E; margin:0;'>", unsafe_allow_html=True)
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+
+    # ── System info panel
+    stage = status_data.get("pipeline_stage", "")
+    if any(x in stage.lower() for x in ["retrain", "training"]):
+        pill_html = '<span class="status-pill status-warning">🟡 Retraining</span>'
     else:
-        status_text = "🟢 Healthy"
-        
-    st.markdown(f"**System Status:** {status_text}")
-    st.markdown("---")
-    st.markdown("[📊 Open MLflow UI (Port 5000)](http://localhost:5000)")
+        pill_html = '<span class="status-pill status-healthy">🟢 Healthy</span>'
 
-# ----------------- PAGE ROUTING -----------------
+    ver  = status_data.get("current_model_version", "N/A")
+    date = status_data.get("last_retrain_date", "N/A")
 
+    st.markdown(f"""
+<div style="padding:0 4px;">
+  <div style="margin-bottom:14px;">
+    <div style="font-size:10px; color:#4B5563; font-weight:700; letter-spacing:0.1em;
+                text-transform:uppercase; margin-bottom:6px;">SYSTEM STATUS</div>
+    {pill_html}
+  </div>
+  <div style="margin-bottom:14px;">
+    <div style="font-size:10px; color:#4B5563; font-weight:700; letter-spacing:0.1em;
+                text-transform:uppercase; margin-bottom:4px;">MODEL VERSION</div>
+    <div style="font-size:14px; color:#FFFFFF; font-weight:700;">v{ver}</div>
+  </div>
+  <div style="margin-bottom:18px;">
+    <div style="font-size:10px; color:#4B5563; font-weight:700; letter-spacing:0.1em;
+                text-transform:uppercase; margin-bottom:4px;">LAST RETRAINED</div>
+    <div style="font-size:14px; color:#FFFFFF; font-weight:700;">{date}</div>
+  </div>
+  <a href="http://localhost:5000" target="_blank"
+     style="display:flex; align-items:center; justify-content:center; gap:6px;
+            font-size:12px; color:#E53935; font-weight:700; text-decoration:none;
+            background:#1A1A1A; padding:9px 12px; border-radius:10px;
+            border:1px solid #272727; transition:background 0.15s;">
+    📈&nbsp; Open MLflow UI
+  </a>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOP HEADER BAR
+# ─────────────────────────────────────────────────────────────────────────────
+now    = datetime.datetime.now()
+date_s = now.strftime("%b %d, %Y")
+time_s = now.strftime("%I:%M %p")
+rmse   = status_data.get("current_rmse", 0)
+ver    = status_data.get("current_model_version", "N/A")
+stage  = status_data.get("pipeline_stage", "Monitoring")
+
+if api_connected:
+    api_txt   = "🟢 API Live"
+    api_color = "#059669"
+    api_bg    = "#D1FAE5"
+else:
+    api_txt   = "🔴 Offline Mode"
+    api_color = "#DC2626"
+    api_bg    = "#FEE2E2"
+
+st.markdown(f"""
+<div style="background:#FFFFFF; border:1px solid #E8E8EC; border-radius:16px; padding:14px 24px;
+            display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+            gap:12px; margin-bottom:24px; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+
+  <div style="display:flex; align-items:center; gap:12px;">
+    <div style="width:42px; height:42px; background:#E53935; border-radius:10px;
+                display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
+      📊
+    </div>
+    <div>
+      <div style="font-size:18px; font-weight:900; color:#1A1A2E; line-height:1.15;
+                  letter-spacing:-0.02em;">WorkSense</div>
+      <div style="font-size:11px; color:#9CA3AF; font-weight:500;">HR Intelligence Platform</div>
+    </div>
+  </div>
+
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div style="text-align:right; padding-right:6px; border-right:1px solid #E8E8EC;">
+      <div style="font-size:14px; font-weight:700; color:#1A1A2E;">{date_s}</div>
+      <div style="font-size:11px; color:#9CA3AF;">{time_s}</div>
+    </div>
+    <span style="background:#EEF2FF; color:#4F46E5; font-size:11px; font-weight:700;
+                 padding:5px 12px; border-radius:20px; white-space:nowrap;">
+      🤖 Model v{ver}
+    </span>
+    <span style="background:{api_bg}; color:{api_color}; font-size:11px; font-weight:700;
+                 padding:5px 12px; border-radius:20px; white-space:nowrap;">
+      {api_txt}
+    </span>
+    <span style="background:#FEF3C7; color:#D97706; font-size:11px; font-weight:700;
+                 padding:5px 12px; border-radius:20px; white-space:nowrap;">
+      ⚡ {stage}
+    </span>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
+if not api_connected:
+    st.warning(
+        "⚠️  **Offline Mode** — Displaying fallback data. "
+        "Start the FastAPI server at `http://localhost:8000` to enable live data.",
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ══════════════════════════  PAGE: OVERVIEW (M8)  ════════════════════════════
+# ─────────────────────────────────────────────────────────────────────────────
 if st.session_state.active_tab == "M8":
-    # PAGE 1: Executive Overview (M8)
-    st.subheader("Executive Overview")
-    
-    # Row 1 — 6 Metric Cards
-    m_col1, m_col2, m_col3, m_col4, m_col5, m_col6 = st.columns(6)
-    
-    # 1. Salary Health Score
-    psi_score = status_data.get("psi_score", 0.0)
-    health_score = max(0.0, round(100.0 - (psi_score * 100.0), 1))
-    m_col1.metric("Salary Health Score", f"{health_score}")
-    
-    # 2. Attrition Risk %
+    st.markdown('<div class="ws-section-header">Executive Overview</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ws-section-sub">Real-time workforce intelligence and key performance indicators</div>',
+        unsafe_allow_html=True,
+    )
+
+    # ── KPI data
+    psi_score       = status_data.get("psi_score", 0.0)
+    health_score    = max(0.0, round(100.0 - psi_score * 100.0, 1))
     high_risk_count = attrition_data.get("high_risk_count", 0)
-    attr_risk_pct = round((high_risk_count / 1470.0) * 100.0, 2)
-    m_col2.metric("Attrition Risk %", f"{attr_risk_pct}%")
-    
-    # 3. Fairness Score
-    m_col3.metric("Fairness Score", "61")
-    
-    # 4. Model Status
-    m_col4.metric("Model Status", status_data.get("pipeline_stage", "N/A"))
-    
-    # 5. Monthly Payroll (sum of monthly_income formatted as ₹XCr)
-    if not raw_df.empty:
-        total_payroll_val = raw_df['MonthlyIncome'].sum()
-    else:
-        total_payroll_val = sum([emp.get('monthly_income', 0) for emp in attrition_data.get('employees', [])])
-    payroll_cr = total_payroll_val / 10_000_000.0
-    m_col5.metric("Monthly Payroll", f"₹{payroll_cr:.2f}Cr")
-    
-    # 6. Active Drift Alerts (count of batches where drift_detected=true)
-    batches_list = drift_data.get('batches', [])
-    drift_alerts_count = sum([1 for b in batches_list if b.get('drift_detected', False)])
-    m_col6.metric("Active Drift Alerts", f"{drift_alerts_count}")
-    
-    st.markdown("<br>", unsafe_allow_html=True)
-    
-    # Row 2 — Two Columns
-    row2_col1, row2_col2 = st.columns(2)
-    
-    with row2_col1:
-        st.markdown("<h4 style='margin-bottom:10px;'>Top Attrition Risks</h4>", unsafe_allow_html=True)
-        # Fetch attrition report employees list
+    attr_risk_pct   = round((high_risk_count / 1470.0) * 100.0, 2)
+    batches_list    = drift_data.get("batches", [])
+    drift_alerts    = sum(1 for b in batches_list if b.get("drift_detected", False))
+    total_payroll   = (
+        raw_df["MonthlyIncome"].sum()
+        if not raw_df.empty
+        else sum(e.get("monthly_income", 0) for e in attrition_data.get("employees", []))
+    )
+    payroll_cr = total_payroll / 10_000_000.0
+
+    # ── 6-column KPI row
+    kpi_cols = st.columns(6, gap="small")
+    kpis = [
+        ("💰", "Salary Health",       f"{health_score}",          "vs baseline",              "trend-down" if health_score >= 50 else "trend-up"),
+        ("⚠️", "Attrition Risk",      f"{attr_risk_pct}%",         f"{high_risk_count} flagged","trend-up"),
+        ("⚖️",  "Fairness Score",     "61 / 100",                  "Moderate parity",           "trend-neu"),
+        ("🤖", "Model Status",        stage,                       f"RMSE {rmse:.0f}",           "trend-neu"),
+        ("💼", "Monthly Payroll",     f"₹{payroll_cr:.2f}Cr",     "Total workforce cost",      "trend-neu"),
+        ("🔔", "Drift Alerts",        str(drift_alerts),           f"{len(batches_list)} batches","trend-up" if drift_alerts > 0 else "trend-down"),
+    ]
+    for col, (icon, label, val, trend, tcls) in zip(kpi_cols, kpis):
+        col.markdown(metric_card(icon, label, val, trend, tcls), unsafe_allow_html=True)
+
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+
+    # ── Row 2: Top Attrition Table | PSI Chart
+    r2a, r2b = st.columns(2, gap="medium")
+
+    with r2a:
+        st.markdown("""
+<div style="font-size:15px; font-weight:700; color:#1A1A2E; margin-bottom:4px;">🔴 Top Attrition Risks</div>
+<div style="font-size:12px; color:#6B7280; margin-bottom:14px;">Employees flagged by the predictive model</div>
+""", unsafe_allow_html=True)
         emp_list = attrition_data.get("employees", [])
         if emp_list:
             api_df = pd.DataFrame(emp_list)
             if not raw_df.empty:
-                # Merge with local raw_df to pull Name and JobRole
-                merged_df = pd.merge(api_df, raw_df[['employee_id', 'Name', 'JobRole']], on='employee_id', how='left')
-                merged_df = merged_df.rename(columns={'JobRole': 'Role'})
+                merged = pd.merge(
+                    api_df, raw_df[["employee_id", "Name", "JobRole"]],
+                    on="employee_id", how="left",
+                )
+                merged = merged.rename(columns={"JobRole": "Role"})
             else:
-                # Fallback fields if raw csv is not loaded
-                merged_df = api_df.copy()
-                merged_df['Name'] = merged_df['employee_id'].apply(lambda x: f"Employee {x[3:]}")
-                merged_df['Role'] = "Analyst"
-            
-            # Format and select columns
-            merged_df['risk_score'] = merged_df['risk_score'].apply(lambda x: f"{x}%")
-            merged_df['replacement_cost'] = merged_df['replacement_cost'].apply(lambda x: f"₹{x:,}")
-            
-            top_10_df = merged_df[['Name', 'Role', 'risk_score', 'risk_level', 'replacement_cost']].head(10)
-            top_10_df.columns = ["Name", "Role", "Risk Score", "Risk Level", "Replacement Cost"]
-            
-            # Color risk level styling helper
-            def color_risk_level(val):
-                if val == 'High':
-                    return 'color: #D32F2F; font-weight: bold;'
-                elif val == 'Medium':
-                    return 'color: orange; font-weight: bold;'
-                elif val == 'Low':
-                    return 'color: green; font-weight: bold;'
-                return ''
-            
+                merged = api_df.copy()
+                merged["Name"] = merged["employee_id"].apply(lambda x: f"Employee {x[3:]}")
+                merged["Role"] = "Analyst"
+
+            disp = merged[["Name", "Role", "risk_score", "risk_level", "replacement_cost"]].copy()
+            disp["risk_score"]       = disp["risk_score"].apply(lambda x: f"{x}%")
+            disp["replacement_cost"] = disp["replacement_cost"].apply(lambda x: f"₹{x:,}")
+            disp.columns             = ["Name", "Role", "Risk Score", "Risk Level", "Replacement Cost"]
+
+            def _color_risk(val):
+                if val == "High":   return "color: #DC2626; font-weight: 700"
+                if val == "Medium": return "color: #D97706; font-weight: 700"
+                if val == "Low":    return "color: #059669; font-weight: 700"
+                return ""
+
             try:
-                styled_top_10 = top_10_df.style.map(color_risk_level, subset=['Risk Level'])
+                styled = disp.style.map(_color_risk, subset=["Risk Level"])
             except AttributeError:
-                styled_top_10 = top_10_df.style.applymap(color_risk_level, subset=['Risk Level'])
-                
-            st.dataframe(styled_top_10, use_container_width=True, hide_index=True)
+                styled = disp.style.applymap(_color_risk, subset=["Risk Level"])
+
+            st.dataframe(styled, use_container_width=True, hide_index=True)
         else:
-            st.info("No employee attrition data available.")
-            
-    with row2_col2:
-        st.markdown("<h4 style='margin-bottom:10px;'>Feature Drift (PSI) Chart</h4>", unsafe_allow_html=True)
+            st.info("No attrition data available.")
+
+    with r2b:
+        st.markdown("""
+<div style="font-size:15px; font-weight:700; color:#1A1A2E; margin-bottom:4px;">📈 Feature Drift — PSI Score</div>
+<div style="font-size:12px; color:#6B7280; margin-bottom:14px;">Population Stability Index across monitoring batches</div>
+""", unsafe_allow_html=True)
         if batches_list:
             x_vals = [f"Month {b.get('batch')}" for b in batches_list]
-            y_vals = [b.get('psi_score', 0.0) for b in batches_list]
-            colors = [COLOR_PRIMARY if psi > 0.25 else 'green' for psi in y_vals]
-            
+            y_vals = [b.get("psi_score", 0.0) for b in batches_list]
+            colors = [PRIMARY if p > 0.25 else SUCCESS for p in y_vals]
+
             fig = go.Figure()
             fig.add_trace(go.Bar(
-                x=x_vals,
-                y=y_vals,
-                marker_color=colors,
-                name="PSI Score",
-                hovertemplate="PSI: %{y:.4f}<extra></extra>"
+                x=x_vals, y=y_vals, marker_color=colors, name="PSI Score",
+                hovertemplate="<b>%{x}</b><br>PSI: %{y:.4f}<extra></extra>",
+                marker_line_width=0,
             ))
-            
-            # Drift Threshold Line (0.25)
             fig.add_shape(
-                type="line",
-                x0=-0.5,
-                y0=0.25,
-                x1=len(batches_list)-0.5,
-                y1=0.25,
-                line=dict(color=COLOR_SECONDARY, width=2, dash="dash"),
+                type="line", x0=-0.5, y0=0.25, x1=len(batches_list) - 0.5, y1=0.25,
+                line=dict(color="#9CA3AF", width=2, dash="dash"),
             )
-            
-            # Threshold label
             fig.add_annotation(
-                x=len(batches_list)-1,
-                y=0.27,
-                text="Drift threshold (0.25)",
-                showarrow=False,
-                font=dict(color=COLOR_SECONDARY, size=11),
-                align="right"
+                x=len(batches_list) - 1, y=0.28, text="Drift threshold (0.25)",
+                showarrow=False, font=dict(color="#6B7280", size=11), align="right",
             )
-            
-            fig.update_layout(
-                xaxis_title="Timeline",
-                yaxis_title="PSI Score",
-                template="plotly_white",
-                margin=dict(l=40, r=40, t=30, b=40),
-                height=320
-            )
+            fig.update_layout(**PLOTLY_LAYOUT, height=310)
             st.plotly_chart(fig, use_container_width=True)
         else:
-            st.info("No batch drift logs available.")
+            st.info("No drift batch logs available.")
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ══════════════════════  PAGE: COMPENSATION (M1)  ════════════════════════════
+# ─────────────────────────────────────────────────────────────────────────────
 elif st.session_state.active_tab == "M1":
-    # PAGE 2: Compensation Engine (M1)
-    st.subheader("Compensation Optimization Engine")
-    
-    comp_col1, comp_col2 = st.columns([1.5, 2])
-    
-    with comp_col1:
-        st.markdown("<div class='result-card'>", unsafe_allow_html=True)
-        st.subheader("Compensation Parameters")
-        
-        job_roles = [
-            "Sales Executive", "Research Scientist", "Laboratory Technician",
-            "Manufacturing Director", "Healthcare Representative", "Manager",
-            "Sales Representative", "Research Director", "Human Resources"
-        ]
-        departments = ["Research & Development", "Sales", "Human Resources"]
-        education_levels = {
-            "1: Below College": 1,
-            "2: College": 2,
-            "3: Bachelor": 3,
-            "4: Master": 4,
-            "5: Doctor": 5
-        }
-        
-        # User input fields
-        in_role = st.selectbox("Job Role", job_roles)
-        in_age = st.slider("Age", min_value=20, max_value=60, value=35)
-        in_working_years = st.slider("Total Working Years", min_value=0, max_value=40, value=8)
-        in_dept = st.selectbox("Department", departments)
-        in_edu_str = st.selectbox("Education Level", list(education_levels.keys()))
-        in_edu = education_levels[in_edu_str]
-        in_perf = st.slider("Performance Rating", min_value=1, max_value=4, value=3)
-        in_overtime = st.selectbox("Overtime Consistent Work", ["No", "Yes"])
-        
-        generate_btn = st.button("Generate Salary Range", type="primary")
+    st.markdown('<div class="ws-section-header">💰 Compensation Optimization Engine</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ws-section-sub">AI-powered salary range prediction using XGBoost — '
+        'POST /predict-salary</div>',
+        unsafe_allow_html=True,
+    )
+
+    c1, c2 = st.columns([1.3, 2], gap="large")
+
+    with c1:
+        st.markdown('<div class="ws-content-card">', unsafe_allow_html=True)
+        st.markdown("**Compensation Parameters**")
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+        in_role        = st.selectbox("Job Role", JOB_ROLES)
+        in_age         = st.slider("Age", 20, 60, 35)
+        in_working_yrs = st.slider("Total Working Years", 0, 40, 8)
+        in_dept        = st.selectbox("Department", DEPARTMENTS)
+        in_edu_str     = st.selectbox("Education Level", list(EDU_LEVELS.keys()))
+        in_edu         = EDU_LEVELS[in_edu_str]
+        in_perf        = st.slider("Performance Rating (1–4)", 1, 4, 3)
+        in_overtime    = st.selectbox("Overtime", ["No", "Yes"])
+
+        generate_btn = st.button("🔍  Generate Salary Range", type="primary", use_container_width=True)
         st.markdown("</div>", unsafe_allow_html=True)
-        
-    with comp_col2:
+
+    with c2:
         if generate_btn:
-            # Build payload mapping defaults from raw CSV modes/medians where possible
             payload = {
                 "employee_id": "EMP_SIM",
                 "MonthlyIncome": None,
@@ -496,407 +770,441 @@ elif st.session_state.active_tab == "M1":
                 "PerformanceRating": in_perf,
                 "RelationshipSatisfaction": 3,
                 "StockOptionLevel": 1,
-                "TotalWorkingYears": in_working_years,
+                "TotalWorkingYears": in_working_yrs,
                 "TrainingTimesLastYear": 2,
                 "WorkLifeBalance": 3,
                 "YearsAtCompany": 5,
                 "YearsInCurrentRole": 3,
                 "YearsSinceLastPromotion": 1,
-                "YearsWithCurrManager": 3
+                "YearsWithCurrManager": 3,
             }
-            
-            # Enrich using role defaults if csv dataset is loaded
+            # Enrich defaults from raw CSV if loaded
             if not raw_df.empty:
-                role_defaults = raw_df[raw_df['JobRole'] == in_role]
-                if not role_defaults.empty:
+                role_df = raw_df[raw_df["JobRole"] == in_role]
+                if not role_df.empty:
                     for col in ["BusinessTravel", "EducationField", "Gender", "MaritalStatus"]:
-                        payload[col] = str(role_defaults[col].mode()[0])
-                    for col in ["DistanceFromHome", "EnvironmentSatisfaction", "JobInvolvement", 
-                                "JobSatisfaction", "NumCompaniesWorked", "PercentSalaryHike", 
-                                "RelationshipSatisfaction", "StockOptionLevel", "TrainingTimesLastYear", 
-                                "WorkLifeBalance"]:
-                        payload[col] = int(role_defaults[col].median())
-                    
-                    payload["JobLevel"] = int(role_defaults["JobLevel"].median())
-                    payload["YearsAtCompany"] = min(int(role_defaults["YearsAtCompany"].median()), in_working_years)
-                    payload["YearsInCurrentRole"] = min(int(role_defaults["YearsInCurrentRole"].median()), payload["YearsAtCompany"])
-                    payload["YearsWithCurrManager"] = min(int(role_defaults["YearsWithCurrManager"].median()), payload["YearsAtCompany"])
-                    payload["YearsSinceLastPromotion"] = min(int(role_defaults["YearsSinceLastPromotion"].median()), payload["YearsAtCompany"])
-            
-            # Send predict request
-            res, success = call_api("POST", "/predict-salary", payload)
-            if success:
+                        payload[col] = str(role_df[col].mode()[0])
+                    for col in [
+                        "DistanceFromHome", "EnvironmentSatisfaction", "JobInvolvement",
+                        "JobSatisfaction", "NumCompaniesWorked", "PercentSalaryHike",
+                        "RelationshipSatisfaction", "StockOptionLevel",
+                        "TrainingTimesLastYear", "WorkLifeBalance",
+                    ]:
+                        payload[col] = int(role_df[col].median())
+                    payload["JobLevel"]                = int(role_df["JobLevel"].median())
+                    payload["YearsAtCompany"]          = min(int(role_df["YearsAtCompany"].median()), in_working_yrs)
+                    payload["YearsInCurrentRole"]      = min(int(role_df["YearsInCurrentRole"].median()), payload["YearsAtCompany"])
+                    payload["YearsWithCurrManager"]    = min(int(role_df["YearsWithCurrManager"].median()), payload["YearsAtCompany"])
+                    payload["YearsSinceLastPromotion"] = min(int(role_df["YearsSinceLastPromotion"].median()), payload["YearsAtCompany"])
+
+            res, ok = post_api("/predict-salary", payload)
+            if ok and res:
                 st.session_state.salary_pred_results = res
             else:
-                # Mock salary range prediction values on API failure
-                min_s = int(round(6500 * (1.1 ** in_working_years) * 0.85))
-                rec_s = int(round(6500 * (1.1 ** in_working_years)))
-                max_s = int(round(6500 * (1.1 ** in_working_years) * 1.15))
+                min_s = int(round(6500 * (1.1 ** in_working_yrs) * 0.85))
+                rec_s = int(round(6500 * (1.1 ** in_working_yrs)))
+                max_s = int(round(6500 * (1.1 ** in_working_yrs) * 1.15))
                 st.session_state.salary_pred_results = {
                     "min_salary": min_s,
                     "recommended_salary": rec_s,
                     "max_salary": max_s,
-                    "market_percentile": min(98, max(5, int(10 * in_working_years))),
-                    "confidence": 88
+                    "market_percentile": min(98, max(5, int(10 * in_working_yrs))),
+                    "confidence": 88,
                 }
-                
-        if st.session_state.salary_pred_results:
-            results = st.session_state.salary_pred_results
-            
-            st.markdown("<div class='result-card'>", unsafe_allow_html=True)
-            st.subheader("Recommended Monthly Compensation")
-            st.markdown(f"<h1 style='color:{COLOR_PRIMARY}; font-size:48px; margin:0;'>₹{results['recommended_salary']:,}</h1>", unsafe_allow_html=True)
-            
-            st.markdown(f"<p style='color:#666666; font-size:16px; margin-top:10px;'>Salary Range Range: <b>₹{results['min_salary']:,}</b> - <b>₹{results['max_salary']:,}</b></p>", unsafe_allow_html=True)
-            st.markdown("---")
-            
-            # Market Percentile progress bar
-            pct = results['market_percentile']
-            st.markdown(f"**Market Percentile:** {pct}th Percentile")
-            st.progress(pct / 100.0)
-            
-            # Confidence metric
-            st.markdown("<br>", unsafe_allow_html=True)
-            st.metric("Confidence Level", f"{results['confidence']}%")
-            st.markdown("</div>", unsafe_allow_html=True)
-        else:
-            st.info("Fill out the parameters on the left and click 'Generate Salary Range' to optimize compensation ranges.")
 
+        if st.session_state.salary_pred_results:
+            r   = st.session_state.salary_pred_results
+            pct = r["market_percentile"]
+
+            st.markdown(f"""
+<div class="ws-content-card">
+  <div style="font-size:11px; font-weight:700; color:#9CA3AF; text-transform:uppercase;
+              letter-spacing:0.1em; margin-bottom:6px;">Recommended Monthly Compensation</div>
+  <div style="font-size:54px; font-weight:900; color:#E53935; line-height:1; margin-bottom:8px;
+              letter-spacing:-0.02em;">₹{r['recommended_salary']:,}</div>
+  <div style="font-size:14px; color:#6B7280; margin-bottom:20px;">
+    Salary Band:&nbsp;
+    <b style="color:#1A1A2E;">₹{r['min_salary']:,}</b>
+    &nbsp;—&nbsp;
+    <b style="color:#1A1A2E;">₹{r['max_salary']:,}</b>
+  </div>
+  <hr style="border:0; border-top:1px solid #E8E8EC; margin:0 0 20px;">
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+    <div>
+      <div style="font-size:11px; font-weight:700; color:#9CA3AF; text-transform:uppercase;
+                  letter-spacing:0.1em; margin-bottom:4px;">Market Percentile</div>
+      <div style="font-size:28px; font-weight:800; color:#4F46E5;">{pct}<sup style="font-size:14px;">th</sup></div>
+    </div>
+    <div>
+      <div style="font-size:11px; font-weight:700; color:#9CA3AF; text-transform:uppercase;
+                  letter-spacing:0.1em; margin-bottom:4px;">Model Confidence</div>
+      <div style="font-size:28px; font-weight:800; color:#10B981;">{r['confidence']}%</div>
+    </div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+            st.progress(pct / 100.0)
+        else:
+            st.markdown("""
+<div class="ws-content-card" style="text-align:center; padding:56px 24px;">
+  <div style="font-size:48px; margin-bottom:16px;">💰</div>
+  <div style="font-size:16px; font-weight:700; color:#1A1A2E; margin-bottom:8px;">
+    No prediction generated yet
+  </div>
+  <div style="font-size:13px; color:#6B7280; max-width:300px; margin:0 auto; line-height:1.6;">
+    Configure compensation parameters on the left and click
+    <b>Generate Salary Range</b> to get AI-powered insights.
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ════════════════════════  PAGE: ATTRITION (M3)  ═════════════════════════════
+# ─────────────────────────────────────────────────────────────────────────────
 elif st.session_state.active_tab == "M3":
-    # PAGE 3: Attrition Radar (M3)
-    st.subheader("Attrition Radar")
-    
-    # 3 Stat Cards
-    c1, c2, c3 = st.columns(3)
-    c1.metric("High Risk Employees", f"{attrition_data.get('high_risk_count', 0)}")
-    
-    total_cost_val = attrition_data.get('total_replacement_cost', 0)
-    c2.metric("Total Replacement Cost", f"₹{total_cost_val:,}")
-    
-    emp_list = attrition_data.get("employees", [])
+    st.markdown('<div class="ws-section-header">⚠️ Attrition Radar</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ws-section-sub">Employee flight-risk analysis with SHAP-driven explanations</div>',
+        unsafe_allow_html=True,
+    )
+
+    emp_list   = attrition_data.get("employees", [])
+    total_cost = attrition_data.get("total_replacement_cost", 0)
+    avg_risk   = round(sum(e.get("risk_score", 0) for e in emp_list) / max(len(emp_list), 1), 1)
+
+    # ── KPI row
+    k1, k2, k3 = st.columns(3, gap="small")
+    k1.markdown(metric_card("🚨", "High-Risk Employees",   str(attrition_data.get("high_risk_count", 0)), "Requires immediate action", "trend-up"),  unsafe_allow_html=True)
+    k2.markdown(metric_card("💸", "Total Replacement Cost", f"₹{total_cost:,}", "Projected workforce loss",   "trend-up"),  unsafe_allow_html=True)
+    k3.markdown(metric_card("📊", "Average Risk Score",    f"{avg_risk}%",      "Across monitored employees", "trend-neu"), unsafe_allow_html=True)
+
+    st.markdown("<div style='height:24px'></div>", unsafe_allow_html=True)
+
     if emp_list:
-        avg_risk = round(sum([e.get('risk_score', 0) for e in emp_list]) / len(emp_list), 1)
-    else:
-        avg_risk = 0.0
-    c3.metric("Average Risk Score", f"{avg_risk}%")
-    
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.subheader("Detailed Workforce Attrition Analysis")
-    
-    if emp_list:
-        # Pre-process dataframe from report
         api_df = pd.DataFrame(emp_list)
         if not raw_df.empty:
-            merged_df = pd.merge(api_df, raw_df[['employee_id', 'Name', 'JobRole']], on='employee_id', how='left')
-            merged_df = merged_df.rename(columns={'JobRole': 'Role'})
+            merged = pd.merge(
+                api_df, raw_df[["employee_id", "Name", "JobRole"]],
+                on="employee_id", how="left",
+            )
+            merged = merged.rename(columns={"JobRole": "Role"})
         else:
-            merged_df = api_df.copy()
-            merged_df['Name'] = merged_df['employee_id'].apply(lambda x: f"Employee {x[3:]}")
-            merged_df['Role'] = "Healthcare Representative"
-            
-        # Filters and sorting Controls
-        f_col1, f_col2 = st.columns(2)
-        with f_col1:
-            risk_filter = st.selectbox("Filter Risk Level", ["All", "High", "Medium", "Low"])
-        with f_col2:
-            sort_by = st.selectbox("Sort Table By", [
-                "Risk Score (High to Low)", 
-                "Risk Score (Low to High)", 
-                "Replacement Cost (High to Low)", 
-                "Name"
-            ])
-            
-        # Apply filters
-        if risk_filter != "All":
-            filtered_df = merged_df[merged_df['risk_level'] == risk_filter]
-        else:
-            filtered_df = merged_df.copy()
-            
-        # Apply sorting
-        if sort_by == "Risk Score (High to Low)":
-            filtered_df = filtered_df.sort_values(by="risk_score", ascending=False)
-        elif sort_by == "Risk Score (Low to High)":
-            filtered_df = filtered_df.sort_values(by="risk_score", ascending=True)
-        elif sort_by == "Replacement Cost (High to Low)":
-            filtered_df = filtered_df.sort_values(by="replacement_cost", ascending=False)
-        elif sort_by == "Name":
-            filtered_df = filtered_df.sort_values(by="Name", ascending=True)
-            
-        # Render custom table rows for individual row actions
-        st.markdown("---")
-        
-        # Columns header
-        h_col1, h_col2, h_col3, h_col4, h_col5, h_col6, h_col7 = st.columns([1, 2, 2.5, 1.5, 1.5, 2, 2])
-        h_col1.markdown("**ID**")
-        h_col2.markdown("**Name**")
-        h_col3.markdown("**Role**")
-        h_col4.markdown("**Risk Score**")
-        h_col5.markdown("**Risk Level**")
-        h_col6.markdown("**Replacement Cost**")
-        h_col7.markdown("**Action**")
-        
-        st.markdown("<hr style='margin:5px 0 15px 0; border:1px solid #E0E0E0;'>", unsafe_allow_html=True)
-        
-        for index, row in filtered_df.iterrows():
-            r_col1, r_col2, r_col3, r_col4, r_col5, r_col6, r_col7 = st.columns([1, 2, 2.5, 1.5, 1.5, 2, 2])
-            r_col1.write(row['employee_id'])
-            r_col2.write(row['Name'])
-            r_col3.write(row['Role'])
-            r_col4.write(f"{row['risk_score']}%")
-            
-            # Badge logic
-            if row['risk_level'] == 'High':
-                r_col5.markdown(f"<span style='color:white; background-color:{COLOR_PRIMARY}; padding:3px 8px; border-radius:4px; font-weight:bold; font-size:12px;'>High</span>", unsafe_allow_html=True)
-            elif row['risk_level'] == 'Medium':
-                r_col5.markdown("<span style='color:black; background-color:orange; padding:3px 8px; border-radius:4px; font-weight:bold; font-size:12px;'>Medium</span>", unsafe_allow_html=True)
-            else:
-                r_col5.markdown("<span style='color:white; background-color:green; padding:3px 8px; border-radius:4px; font-weight:bold; font-size:12px;'>Low</span>", unsafe_allow_html=True)
-                
-            r_col6.write(f"₹{row['replacement_cost']:,}")
-            
-            is_flagged = row['employee_id'] in st.session_state.flagged_employees
-            btn_txt = "Flagged" if is_flagged else "Flag for Review"
-            
-            # Flag for Review button trigger
-            if r_col7.button(btn_txt, key=f"flag_{row['employee_id']}", disabled=is_flagged, type="primary" if is_flagged else "secondary"):
-                st.session_state.flagged_employees.add(row['employee_id'])
-                st.toast(f"Employee {row['employee_id']} flagged for review successfully!")
+            merged = api_df.copy()
+            merged["Name"] = merged["employee_id"].apply(lambda x: f"Employee {x[3:]}")
+            merged["Role"] = "Healthcare Representative"
+
+        # ── Filter / Sort controls
+        st.markdown('<div class="ws-content-card">', unsafe_allow_html=True)
+        st.markdown("**🔍 Filter & Sort Workforce**")
+        fc1, fc2 = st.columns(2)
+        with fc1:
+            risk_filter = st.selectbox("Risk Level", ["All", "High", "Medium", "Low"])
+        with fc2:
+            sort_by = st.selectbox(
+                "Sort By",
+                ["Risk Score ↓", "Risk Score ↑", "Replacement Cost ↓", "Name A→Z"],
+            )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        filtered = merged if risk_filter == "All" else merged[merged["risk_level"] == risk_filter]
+
+        _sort_map = {
+            "Risk Score ↓":         ("risk_score",       False),
+            "Risk Score ↑":         ("risk_score",       True),
+            "Replacement Cost ↓":   ("replacement_cost", False),
+            "Name A→Z":             ("Name",             True),
+        }
+        sort_col, sort_asc = _sort_map[sort_by]
+        filtered = filtered.sort_values(by=sort_col, ascending=sort_asc)
+
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+        # ── Column headers
+        h_cols   = st.columns([1, 2, 2.5, 1.5, 1.5, 2, 2])
+        h_labels = ["ID", "Name", "Role", "Risk Score", "Risk Level", "Replacement Cost", "Action"]
+        for hc, hl in zip(h_cols, h_labels):
+            hc.markdown(
+                f"<div style='font-size:11px; font-weight:700; color:#6B7280; "
+                f"text-transform:uppercase; letter-spacing:0.07em;'>{hl}</div>",
+                unsafe_allow_html=True,
+            )
+        st.markdown("<hr style='margin:6px 0 12px; border-color:#E8E8EC;'>", unsafe_allow_html=True)
+
+        # ── Data rows
+        for _, row in filtered.iterrows():
+            rc = st.columns([1, 2, 2.5, 1.5, 1.5, 2, 2])
+            rc[0].write(row["employee_id"])
+            rc[1].write(row["Name"])
+            rc[2].write(row["Role"])
+            rc[3].write(f"{row['risk_score']}%")
+
+            rl          = row["risk_level"]
+            badge_cls   = {"High": "badge-high", "Medium": "badge-medium", "Low": "badge-low"}.get(rl, "badge-low")
+            rc[4].markdown(f'<span class="badge {badge_cls}">{rl}</span>', unsafe_allow_html=True)
+            rc[5].write(f"₹{row['replacement_cost']:,}")
+
+            is_flagged = row["employee_id"] in st.session_state.flagged_employees
+            if rc[6].button(
+                "✅ Flagged" if is_flagged else "🚩 Flag",
+                key=f"flag_{row['employee_id']}",
+                disabled=is_flagged,
+                type="primary" if is_flagged else "secondary",
+            ):
+                st.session_state.flagged_employees.add(row["employee_id"])
+                st.toast(f"✅ {row['employee_id']} flagged for HR review!", icon="🚩")
                 st.rerun()
-                
-            # Expandable details containing SHAP top reasons
-            with st.expander(f"Explain Risk Factors for {row['employee_id']}"):
-                reasons = row.get('top_reasons', [])
+
+            with st.expander(f"📋 Risk Factors — {row['employee_id']}"):
+                reasons = row.get("top_reasons", [])
                 if reasons:
-                    st.write("**Top Risk Factors Driving Attrition:**")
+                    st.markdown("**SHAP-driven top risk factors:**")
                     for factor in reasons:
                         st.markdown(f"- 🔴 {factor}")
                 else:
-                    st.write("No specific risk factor reasons detected.")
-                    
-            st.markdown("<hr style='margin:5px 0 10px 0; border:0.5px solid #EEEEEE;'>", unsafe_allow_html=True)
-    else:
-        st.info("No employee attrition record files parsed.")
+                    st.write("No risk factors available for this employee.")
 
+            st.markdown("<hr style='margin:4px 0 8px; border-color:#F5F5F5;'>", unsafe_allow_html=True)
+    else:
+        st.info("No attrition data loaded.")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ═══════════════════════  PAGE: DIGITAL TWIN (M2)  ═══════════════════════════
+# ─────────────────────────────────────────────────────────────────────────────
 elif st.session_state.active_tab == "M2":
-    # PAGE 4: Digital Twin (M2)
-    st.subheader("Workforce Digital Twin")
-    
-    sim_col1, sim_col2 = st.columns([1.5, 2])
-    
-    with sim_col1:
-        st.markdown("<div class='result-card'>", unsafe_allow_html=True)
-        st.subheader("Simulation Parameters")
-        
-        sim_hike = st.slider("Salary Hike %", min_value=0.0, max_value=30.0, value=5.0, step=0.5)
-        sim_dept = st.selectbox("Department to Apply Hike", ["All", "Sales", "Research & Development", "Human Resources"])
-        sim_promotions = st.number_input("Number of Promotions to Grant", min_value=0, value=2, step=1)
-        sim_hires = st.number_input("New Hires Count", min_value=0, value=5, step=1)
-        
-        run_sim_btn = st.button("Run Simulation", type="primary")
+    st.markdown('<div class="ws-section-header">🔮 Workforce Digital Twin</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ws-section-sub">Simulate workforce policy changes and predict organisational impact — '
+        'POST /simulate-workforce</div>',
+        unsafe_allow_html=True,
+    )
+
+    s1, s2 = st.columns([1.3, 2], gap="large")
+
+    with s1:
+        st.markdown('<div class="ws-content-card">', unsafe_allow_html=True)
+        st.markdown("**Simulation Parameters**")
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+        sim_hike       = st.slider("Salary Hike %", 0.0, 30.0, 5.0, 0.5)
+        sim_dept       = st.selectbox("Apply Hike To", ["All", "Sales", "Research & Development", "Human Resources"])
+        sim_promotions = st.number_input("Promotions to Grant", min_value=0, value=2, step=1)
+        sim_hires      = st.number_input("New Hires", min_value=0, value=5, step=1)
+
+        run_btn = st.button("▶  Run Simulation", type="primary", use_container_width=True)
         st.markdown("</div>", unsafe_allow_html=True)
-        
-    with sim_col2:
-        if run_sim_btn:
+
+    with s2:
+        if run_btn:
             payload = {
                 "salary_hike_pct": float(sim_hike),
                 "salary_hike_department": None if sim_dept == "All" else sim_dept,
                 "promotions": int(sim_promotions),
-                "new_hires": int(sim_hires)
+                "new_hires": int(sim_hires),
             }
-            
-            res, success = call_api("POST", "/simulate-workforce", payload)
-            if success:
+            res, ok = post_api("/simulate-workforce", payload)
+            if ok and res:
                 st.session_state.simulation_results = res
             else:
-                # Mock result simulation response if API fails
-                budget_delta_est = int((sim_hike * 80000) + (sim_promotions * 25000) + (sim_hires * 70000))
-                orig_head = 1470
-                new_head = 1470 + sim_hires
+                budget_delta = int((sim_hike * 80_000) + (sim_promotions * 25_000) + (sim_hires * 70_000))
+                new_hc       = 1470 + sim_hires
                 st.session_state.simulation_results = {
-                    "original_headcount": orig_head,
-                    "new_headcount": new_head,
-                    "original_annual_payroll": 114660000,
-                    "new_annual_payroll": 114660000 + budget_delta_est,
-                    "budget_delta": budget_delta_est,
+                    "original_headcount": 1470,
+                    "new_headcount": new_hc,
+                    "original_annual_payroll": 114_660_000,
+                    "new_annual_payroll": 114_660_000 + budget_delta,
+                    "budget_delta": budget_delta,
                     "original_attrition_risk_pct": 15.4,
-                    "new_attrition_risk_pct": max(2.5, round(15.4 - (sim_hike * 0.4) - (sim_promotions * 0.2), 1)),
+                    "new_attrition_risk_pct": max(2.5, round(15.4 - sim_hike * 0.4 - sim_promotions * 0.2, 1)),
                     "attrition_change": max(-15.0, round(-((sim_hike * 0.4) + (sim_promotions * 0.2)), 1)),
-                    "still_at_risk": int(max(10, 150 - (sim_hike * 5) - (sim_promotions * 2))),
-                    "simulation_summary": "Simulated salary adjustments successfully computed."
+                    "still_at_risk": int(max(10, 150 - sim_hike * 5 - sim_promotions * 2)),
+                    "simulation_summary": "Simulated salary adjustments successfully computed.",
                 }
-                
-        if st.session_state.simulation_results:
-            results = st.session_state.simulation_results
-            
-            st.markdown("<div class='result-card'>", unsafe_allow_html=True)
-            st.subheader("Simulated Workforce Impact Results")
-            st.markdown(f"*{results.get('simulation_summary', '')}*")
-            st.markdown("---")
-            
-            s_col1, s_col2 = st.columns(2)
-            s_col3, s_col4 = st.columns(2)
-            
-            # Card 1: Budget Delta
-            delta_val = results['budget_delta']
-            sign = "+" if delta_val >= 0 else "-"
-            abs_delta = abs(delta_val)
-            if abs_delta >= 10_000_000:
-                delta_str = f"{sign} ₹{abs_delta/10_000_000:.2f}Cr"
-            elif abs_delta >= 100_000:
-                delta_str = f"{sign} ₹{abs_delta/100_000:.2f}L"
-            else:
-                delta_str = f"{sign} ₹{abs_delta:,}"
-            s_col1.metric("Payroll Budget Delta", delta_str)
-            
-            # Card 2: Attrition Risk Shift
-            orig_risk = results['original_attrition_risk_pct']
-            new_risk = results['new_attrition_risk_pct']
-            change = results['attrition_change']
-            change_sign = "+" if change >= 0 else ""
-            s_col2.metric("Attrition Risk Shift", f"{new_risk}%", f"{change_sign}{change}% (Before: {orig_risk}%)")
-            
-            # Card 3: Headcount Delta
-            h_orig = results['original_headcount']
-            h_new = results['new_headcount']
-            s_col3.metric("New Simulated Headcount", f"{h_new} FTEs", f"+{h_new - h_orig} Hires (Original: {h_orig})")
-            
-            # Card 4: Employees still at risk
-            s_col4.metric("Employees Still At Risk", f"{results['still_at_risk']}")
-            
-            st.markdown("</div>", unsafe_allow_html=True)
-        else:
-            st.info("Set simulation parameters on the left and click 'Run Simulation' to test workforce strategy impacts.")
 
+        if st.session_state.simulation_results:
+            r     = st.session_state.simulation_results
+            delta = r["budget_delta"]
+            sign  = "+" if delta >= 0 else "-"
+            abs_d = abs(delta)
+            if abs_d >= 10_000_000:
+                d_str = f"{sign}₹{abs_d/10_000_000:.2f}Cr"
+            elif abs_d >= 100_000:
+                d_str = f"{sign}₹{abs_d/100_000:.2f}L"
+            else:
+                d_str = f"{sign}₹{abs_d:,}"
+
+            st.markdown(f"""
+<div class="ws-content-card">
+  <div style="font-size:11px; font-weight:700; color:#9CA3AF; text-transform:uppercase;
+              letter-spacing:0.1em; margin-bottom:6px;">Simulation Complete</div>
+  <div style="font-size:13px; color:#10B981; font-style:italic; margin-bottom:0;">
+    {r.get('simulation_summary', '')}
+  </div>
+</div>
+""", unsafe_allow_html=True)
+            st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+
+            mc1, mc2 = st.columns(2, gap="small")
+            mc3, mc4 = st.columns(2, gap="small")
+
+            mc1.markdown(metric_card(
+                "💵", "Payroll Budget Delta",    d_str,
+                "vs current annual payroll",
+                "trend-up" if delta > 0 else "trend-down",
+            ), unsafe_allow_html=True)
+
+            mc2.markdown(metric_card(
+                "📉", "New Attrition Risk",      f"{r['new_attrition_risk_pct']}%",
+                f"{r['attrition_change']:+.1f}% shift",
+                "trend-down",
+            ), unsafe_allow_html=True)
+
+            mc3.markdown(metric_card(
+                "👥", "New Headcount",           f"{r['new_headcount']} FTEs",
+                f"+{r['new_headcount'] - r['original_headcount']} added",
+                "trend-neu",
+            ), unsafe_allow_html=True)
+
+            mc4.markdown(metric_card(
+                "🚨", "Employees Still At Risk", str(r["still_at_risk"]),
+                "Residual attrition risk",
+                "trend-up",
+            ), unsafe_allow_html=True)
+        else:
+            st.markdown("""
+<div class="ws-content-card" style="text-align:center; padding:56px 24px;">
+  <div style="font-size:48px; margin-bottom:16px;">🔮</div>
+  <div style="font-size:16px; font-weight:700; color:#1A1A2E; margin-bottom:8px;">
+    No simulation run yet
+  </div>
+  <div style="font-size:13px; color:#6B7280; max-width:300px; margin:0 auto; line-height:1.6;">
+    Configure parameters on the left and click <b>Run Simulation</b> to
+    model the impact of workforce strategy changes.
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ═══════════════════════  PAGE: MLOPS (M7)  ══════════════════════════════════
+# ─────────────────────────────────────────────────────────────────────────────
 elif st.session_state.active_tab == "M7":
-    # PAGE 5: MLOps Pipeline (M7)
-    st.subheader("MLOps Pipeline Telemetry")
-    
-    # 5 Nodes Flow Diagram
-    st.markdown("<h4>Pipeline Lifecycle Stage</h4>", unsafe_allow_html=True)
-    
-    nodes = ["Data", "Drift Check", "Retrain", "Validate", "Deploy"]
-    flow_cols = st.columns(5)
-    
-    pipeline_stage_val = status_data.get("pipeline_stage", "Monitoring")
-    stage_lower = pipeline_stage_val.lower()
-    
-    active_idx = 0
-    if "drift" in stage_lower or "monitoring" in stage_lower:
-        active_idx = 1
-    elif "retrain" in stage_lower or "training" in stage_lower:
-        active_idx = 2
-    elif "validate" in stage_lower or "validation" in stage_lower:
-        active_idx = 3
-    elif "deploy" in stage_lower or "deployment" in stage_lower:
-        active_idx = 4
-        
-    for idx, node in enumerate(nodes):
-        is_active = (idx == active_idx)
-        bg_color = COLOR_PRIMARY if is_active else COLOR_CARD
-        text_color = "#FFFFFF" if is_active else COLOR_SECONDARY
-        border = f"1px solid {COLOR_PRIMARY}" if is_active else "1px solid #CCCCCC"
-        
-        with flow_cols[idx]:
-            st.markdown(
-                f"""
-                <div style="background-color: {bg_color}; color: {text_color}; border: {border}; padding: 15px; border-radius: 8px; text-align: center; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-                    {node}
-                    {"<br><span style='font-size: 10px; opacity: 0.8;'>(Active Stage)</span>" if is_active else ""}
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-            
-    st.markdown("<br><br>", unsafe_allow_html=True)
-    
-    # Bottom Layout: Two Columns (MLflow version history & Drift Chart)
-    ml_col1, ml_col2 = st.columns(2)
-    
-    with ml_col1:
-        st.markdown("<h4>MLflow Model Registry Version History</h4>", unsafe_allow_html=True)
-        # Attempt to read registry runs from Mlflow sqlite DB tracking Uri or fallback
+    st.markdown('<div class="ws-section-header">⚙️ MLOps Pipeline Telemetry</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ws-section-sub">Live monitoring of model training, drift detection, and deployment lifecycle</div>',
+        unsafe_allow_html=True,
+    )
+
+    # ── Pipeline stage nodes
+    nodes       = ["📦 Data", "🔍 Drift Check", "🔄 Retrain", "✅ Validate", "🚀 Deploy"]
+    stage_lower = status_data.get("pipeline_stage", "Monitoring").lower()
+
+    if   "drift" in stage_lower or "monitoring" in stage_lower:      active_idx = 1
+    elif "retrain" in stage_lower or "training" in stage_lower:      active_idx = 2
+    elif "validate" in stage_lower or "validation" in stage_lower:   active_idx = 3
+    elif "deploy" in stage_lower or "deployment" in stage_lower:     active_idx = 4
+    else:                                                             active_idx = 0
+
+    st.markdown("**Pipeline Lifecycle Stage**")
+    node_cols = st.columns(5, gap="small")
+    for i, (nc, node) in enumerate(zip(node_cols, nodes)):
+        if i == active_idx:
+            cls    = "pipeline-node pipeline-node-active"
+            suffix = "<br><span style='font-size:10px; opacity:0.75; font-weight:500;'>● Active</span>"
+        elif i < active_idx:
+            cls    = "pipeline-node pipeline-node-done"
+            suffix = "<br><span style='font-size:10px; opacity:0.7;'>✓ Done</span>"
+        else:
+            cls    = "pipeline-node"
+            suffix = ""
+        nc.markdown(f'<div class="{cls}">{node}{suffix}</div>', unsafe_allow_html=True)
+
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+
+    # ── Registry + PSI chart
+    ml1, ml2 = st.columns(2, gap="medium")
+
+    with ml1:
+        st.markdown("""
+<div style="font-size:15px; font-weight:700; color:#1A1A2E; margin-bottom:14px;">
+  📋 MLflow Model Registry
+</div>""", unsafe_allow_html=True)
+
         mlflow_history = []
         try:
+            import mlflow
             from mlflow.tracking import MlflowClient
-            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            mlflow_db = os.path.join(base_dir, "mlruns", "mlflow.db")
-            if os.path.exists(mlflow_db):
-                mlflow.set_tracking_uri(f"sqlite:///{mlflow_db}")
-                client = MlflowClient()
-                versions = client.search_model_versions("name='WorkSense-SalaryModel'")
-                for v in versions:
-                    run_info = client.get_run(v.run_id)
-                    rmse_metric = run_info.data.metrics.get('rmse', 'N/A')
-                    if rmse_metric != 'N/A':
-                        rmse_metric = f"{rmse_metric:.2f}"
-                    dt = datetime.datetime.fromtimestamp(v.creation_timestamp / 1000.0)
+            _base     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            _mldb     = os.path.join(_base, "mlruns", "mlflow.db")
+            if os.path.exists(_mldb):
+                mlflow.set_tracking_uri(f"sqlite:///{_mldb}")
+                _client  = MlflowClient()
+                _vers    = _client.search_model_versions("name='WorkSense-SalaryModel'")
+                for v in _vers:
+                    _run  = _client.get_run(v.run_id)
+                    _rmse = _run.data.metrics.get("rmse", "N/A")
+                    if _rmse != "N/A":
+                        _rmse = f"{_rmse:.2f}"
+                    _dt = datetime.datetime.fromtimestamp(v.creation_timestamp / 1000.0)
                     mlflow_history.append({
                         "Version": f"v{v.version}",
-                        "RMSE": rmse_metric,
-                        "Date": dt.strftime("%Y-%m-%d %H:%M"),
-                        "Status": v.current_stage
+                        "RMSE":    _rmse,
+                        "Date":    _dt.strftime("%Y-%m-%d %H:%M"),
+                        "Status":  v.current_stage,
                     })
         except Exception:
             pass
-            
+
         if not mlflow_history:
-            # Fallback version history
             mlflow_history = [
-                {"Version": "v3", "RMSE": f"{status_data.get('current_rmse', 1336.83):.2f}", "Date": status_data.get('last_retrain_date', '2026-07-09'), "Status": "Production"},
+                {"Version": "v3", "RMSE": f"{status_data.get('current_rmse', 1336.83):.2f}", "Date": status_data.get("last_retrain_date", "2026-07-09"), "Status": "Production"},
                 {"Version": "v2", "RMSE": "1412.10", "Date": "2026-07-08", "Status": "Archived"},
-                {"Version": "v1", "RMSE": "1380.45", "Date": "2026-07-05", "Status": "Archived"}
+                {"Version": "v1", "RMSE": "1380.45", "Date": "2026-07-05", "Status": "Archived"},
             ]
-            
-        history_df = pd.DataFrame(mlflow_history)
-        st.dataframe(history_df, use_container_width=True, hide_index=True)
-        
-    with ml_col2:
-        st.markdown("<h4>PSI Drift History Batches</h4>", unsafe_allow_html=True)
-        batches_list = drift_data.get('batches', [])
+
+        st.dataframe(pd.DataFrame(mlflow_history), use_container_width=True, hide_index=True)
+
+    with ml2:
+        st.markdown("""
+<div style="font-size:15px; font-weight:700; color:#1A1A2E; margin-bottom:14px;">
+  📊 PSI Drift History
+</div>""", unsafe_allow_html=True)
+
+        batches_list = drift_data.get("batches", [])
         if batches_list:
             x_vals = [f"Month {b.get('batch')}" for b in batches_list]
-            y_vals = [b.get('psi_score', 0.0) for b in batches_list]
-            colors = [COLOR_PRIMARY if psi > 0.25 else 'green' for psi in y_vals]
-            
+            y_vals = [b.get("psi_score", 0.0) for b in batches_list]
+            colors = [PRIMARY if p > 0.25 else SUCCESS for p in y_vals]
+
             fig = go.Figure()
             fig.add_trace(go.Bar(
-                x=x_vals,
-                y=y_vals,
-                marker_color=colors,
-                name="PSI Score",
-                hovertemplate="PSI: %{y:.4f}<extra></extra>"
+                x=x_vals, y=y_vals, marker_color=colors, name="PSI Score",
+                hovertemplate="<b>%{x}</b><br>PSI: %{y:.4f}<extra></extra>",
+                marker_line_width=0,
             ))
-            
             fig.add_shape(
-                type="line",
-                x0=-0.5,
-                y0=0.25,
-                x1=len(batches_list)-0.5,
-                y1=0.25,
-                line=dict(color=COLOR_SECONDARY, width=2, dash="dash"),
+                type="line", x0=-0.5, y0=0.25, x1=len(batches_list) - 0.5, y1=0.25,
+                line=dict(color="#9CA3AF", width=2, dash="dash"),
             )
-            
-            fig.update_layout(
-                xaxis_title="Timeline",
-                yaxis_title="PSI Score",
-                template="plotly_white",
-                margin=dict(l=40, r=40, t=30, b=40),
-                height=255
-            )
+            fig.update_layout(**PLOTLY_LAYOUT, height=260)
             st.plotly_chart(fig, use_container_width=True)
         else:
-            st.info("No feature drift logs available.")
-            
-    # Auto Rerun Every 30 Seconds logic
-    st.markdown("<p style='font-size:11px; color:#999999;'>Dashboard telemetries automatically auto-refresh every 30 seconds.</p>", unsafe_allow_html=True)
-    if st.session_state.active_tab == "M7":
-        time.sleep(30)
-        st.rerun()
+            st.info("No drift logs available.")
 
-else:
-    # Handle Navigation buttons for mock modules (M4, M5, M6)
-    st.subheader(f"Module Placeholder — {st.session_state.active_tab}")
-    st.info("This is a functional layout navigation button placeholder for this module. Active navigation highlighting is active.")
-    st.write(f"The tab **{st.session_state.active_tab}** is currently highlighted in red in the navigation bar.")
+    # ── Batch detail table
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+    st.markdown("**Batch Drift Log**")
+    if batches_list:
+        batch_df = pd.DataFrame(batches_list)
+        batch_df.columns = [c.replace("_", " ").title() for c in batch_df.columns]
+        st.dataframe(batch_df, use_container_width=True, hide_index=True)
+
+    st.markdown(
+        "<p style='font-size:11px; color:#9CA3AF; margin-top:16px;'>"
+        "Pipeline telemetry auto-refreshes every 60 seconds via cached API calls. "
+        "Data reuses the in-memory cache — no HTTP on navigation.</p>",
+        unsafe_allow_html=True,
+    )
 
 # streamlit run modules/m8_dashboard.py
