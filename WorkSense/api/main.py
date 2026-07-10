@@ -1,4 +1,5 @@
 import os
+import json
 import joblib
 import numpy as np
 import pandas as pd
@@ -25,6 +26,11 @@ INCOME_PATH = os.path.join(BASE_DIR, 'models', 'train_monthly_income.joblib')
 M3_MODEL_PATH = os.path.join(BASE_DIR, 'models', 'm3_attrition_model.joblib')
 M3_EXPLAINER_PATH = os.path.join(BASE_DIR, 'models', 'm3_shap_explainer.joblib')
 M3_FEATURES_PATH = os.path.join(BASE_DIR, 'models', 'm3_feature_columns.joblib')
+
+# Module 7 Paths
+REPORTS_DIR = os.path.join(BASE_DIR, 'reports')
+PIPELINE_STATUS_PATH = os.path.join(REPORTS_DIR, 'pipeline_status.json')
+DRIFT_LOG_PATH = os.path.join(REPORTS_DIR, 'drift_log.json')
 
 # Load Model Artifacts
 try:
@@ -114,6 +120,25 @@ class SimulationOutput(BaseModel):
     attrition_change: float
     still_at_risk: int
     simulation_summary: str
+
+class PipelineStatusOutput(BaseModel):
+    current_model_version: str
+    current_rmse: float
+    last_retrain_date: Optional[str]
+    drift_detected: bool
+    psi_score: float
+    pipeline_stage: str
+    total_runs: int
+    model_registry_name: str
+
+class DriftBatchEntry(BaseModel):
+    batch: int
+    psi_score: float
+    drift_detected: bool
+    action: str
+
+class DriftReportOutput(BaseModel):
+    batches: List[DriftBatchEntry]
 
 # Reason generator helper
 def generate_reasons(row_dict, sorted_shaps, actual_income=None, recommended_income=None):
@@ -554,6 +579,35 @@ def post_simulate_workforce(payload: SimulationInput):
         return SimulationOutput(**results)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Simulation failed: {str(e)}")
+
+@app.get("/pipeline-status", response_model=PipelineStatusOutput)
+def get_pipeline_status():
+    if not os.path.exists(PIPELINE_STATUS_PATH):
+        raise HTTPException(
+            status_code=404,
+            detail="Pipeline status not available. Run modules/m7_pipeline.py first."
+        )
+    try:
+        with open(PIPELINE_STATUS_PATH, 'r', encoding='utf-8') as f:
+            status = json.load(f)
+        return PipelineStatusOutput(**status)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read pipeline status: {str(e)}")
+
+@app.get("/drift-report", response_model=DriftReportOutput)
+def get_drift_report():
+    if not os.path.exists(DRIFT_LOG_PATH):
+        raise HTTPException(
+            status_code=404,
+            detail="Drift report not available. Run modules/m7_pipeline.py first."
+        )
+    try:
+        with open(DRIFT_LOG_PATH, 'r', encoding='utf-8') as f:
+            drift_log = json.load(f)
+        batches = [DriftBatchEntry(**entry) for entry in drift_log]
+        return DriftReportOutput(batches=batches)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read drift report: {str(e)}")
 
 # Generate the report cache on load
 generate_report()

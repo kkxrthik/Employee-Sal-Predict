@@ -1,0 +1,10 @@
+{
+  "current_model_version": "1",
+  "current_rmse": 1336.83,
+  "last_retrain_date": "2026-07-09",
+  "drift_detected": true,
+  "psi_score": 0.6219,
+  "pipeline_stage": "Monitoring",
+  "total_runs": 5,
+  "model_registry_name": "WorkSense-SalaryModel"
+}

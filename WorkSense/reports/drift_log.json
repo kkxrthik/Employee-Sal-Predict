@@ -1,0 +1,20 @@
+[
+  {
+    "batch": 1,
+    "psi_score": 0.048,
+    "drift_detected": false,
+    "action": "No action"
+  },
+  {
+    "batch": 2,
+    "psi_score": 0.6099,
+    "drift_detected": true,
+    "action": "Retrained \u2014 old model retained"
+  },
+  {
+    "batch": 3,
+    "psi_score": 0.6219,
+    "drift_detected": true,
+    "action": "Retrained \u2014 old model retained"
+  }
+]
